@@ -9,7 +9,7 @@ With AnyCable Rails, all you need is to configure the AnyCable application secre
 ```erb
 <%= action_cable_with_jwt_meta_tag(user: current_user, tenant: Current.tenant) %>
 
-# => <meta name="action-cable-url" content="ws://demo.anycable.io/cable?token=eyJhbGciOiJIUzI1NiJ9....EWCEzziOx3sKyMoNzBt20a3QvhEdxJXCXaZsA-f-UzU" />
+# => <meta name="action-cable-url" content="ws://demo.anycable.io/cable?jid=eyJhbGciOiJIUzI1NiJ9....EWCEzziOx3sKyMoNzBt20a3QvhEdxJXCXaZsA-f-UzU" />
 ```
 
 You MUST pass current user's **connection identifiers** as keyword arguments to provide identity information.
@@ -24,6 +24,8 @@ You can also use a separate `#anycable_token_meta_tag` helper to inject the toke
 
 [AnyCable JS client](https://github.com/anycable/anycable-client) will automatically pick up the token from the `cable-token` meta tag.
 
+**NOTE:** If you change the `jwt_param` setting (`jid` by default), add a `<meta name="cable-token-param" content="<your param>">` tag, too. Otherwise, the client sends the token under the default `jid` name.
+
 _Connection identifiers_ are the connection class parameters you define via the `.identified_by` method and set in the `#connect` method. For example:
 
 ```ruby
@@ -32,7 +34,7 @@ module ApplicationCable
     identified_by :user, :tenant
 
     def connect
-      self.current_user = find_verified_user
+      self.user = find_verified_user
       self.tenant = find_current_tenant
     end
   end
@@ -68,7 +70,7 @@ You can use AnyCable JWT authentication with Rails Action Cable (especially usef
      def connect
 +      return identify_from_anycable_jwt! if anycable_jwt_present?
 +
-       self.current_user = find_verified_user
+       self.user = find_verified_user
        self.tenant = find_current_tenant
      end
    end
@@ -77,7 +79,15 @@ You can use AnyCable JWT authentication with Rails Action Cable (especially usef
 
 ### Tokens expiration
 
-AnyCable server checks a token's TTL, and in case the token is expired, the server disconnects the client with a specific reason: `token_expired`. You can learn more about how to refresh the token in [this post](https://anycable.io/blog/jwt-identification-and-hot-streams/).
+AnyCable server checks a token's TTL, and in case the token is expired, the server disconnects the client with a specific reason: `token_expired`.
+
+[AnyCable JS client](https://github.com/anycable/anycable-client#refreshing-tokens) can refresh tokens automatically. For example, the `fetchTokenFromHTML` refresher loads the current page in the background and reads a new token from the meta tag:
+
+```js
+import { createCable, fetchTokenFromHTML } from "@anycable/web"
+
+export default createCable({tokenRefresher: fetchTokenFromHTML()})
+```
 
 ## Cookies & session
 
@@ -86,6 +96,8 @@ Cookies and Rails sessions are supported by AnyCable Rails. If you run AnyCable 
 ```ruby
 config.session_store :cookie_store, key: "_<my-app>_sid", domain: :all
 ```
+
+**NOTE:** Cookies can't be shared between subdomains of public suffix domains, such as `*.herokuapp.com` or `*.fly.dev`. Use JWT authentication in this case.
 
 ## Rack middlewares
 

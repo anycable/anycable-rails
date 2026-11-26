@@ -10,7 +10,7 @@ AnyCable comes with useful Action Cable API extensions which you may use with (a
 
 AnyCable provides built-in [presence tracking](https://docs.anycable.io/edge/anycable-go/presence) support. You can join (or leave) the presence set either by calling `channel.presence.join()` (or `channel.presence.leave()`) from the client-side (see [AnyCable JS client](https://github.com/anycable/anycable-client)) or by performing the corresponding actions in the server-side channel classes.
 
-To control presence from server, you must first include the `AnyCable::Rails::Channel::Presence` module in your channel class. Them, you'll be able to perform presence actions as follows:
+To control presence from server, you must first include the `AnyCable::Rails::Channel::Presence` module in your channel class. Then, you'll be able to perform presence actions as follows:
 
 ```ruby
 class ChatChannel < ApplicationCable::Channel
@@ -36,7 +36,7 @@ end
 You can provide the default values for presence ID and info by overriding the `#user_presence_id` and `#user_presence_info` methods in your channel class. For example, in your base channel class:
 
 ```ruby
-class ApplicationCable::Channel < ActionChannel::Channel::Base
+class ApplicationCable::Channel < ActionCable::Channel::Base
   include AnyCable::Rails::Channel::Presence
 
   private
@@ -135,7 +135,7 @@ ActionCable.server.broadcast stream, data, exclude_socket: my_socket_id
 
 ### Batching broadcasts automatically
 
-AnyCable supports publishing [broadcast messages in batches](../ruby/broadcast_adapters.md#batching) (to reduce the number of round-trips and ensure delivery order). You can enable automatic batching of broadcasts by setting `ANYCABLE_BROADCAST_BATCHING=true` (or `broadcast_batching: true` in the config file).
+AnyCable supports publishing [broadcast messages in batches](../ruby/broadcast_adapters.md#batching) (to reduce the number of round-trips and ensure delivery order). You can enable automatic batching of broadcasts by setting `ANYCABLE_BATCH_BROADCASTS=true` (or `batch_broadcasts: true` in the config file).
 
 Auto-batching uses [Rails executor](https://guides.rubyonrails.org/threading_and_code_execution.html#executor) under the hood, so broadcasts are aggregated within Rails _units of work_, such as HTTP requests, background jobs, etc.
 
@@ -159,7 +159,7 @@ channel.on("message", (msg) => {
 // publishing whispers
 const { user } = getCurrentUser();
 
-channel.whisper({event: "typing", name})
+channel.whisper({event: "typing", name: user.name})
 ```
 
 You MUST explicitly enable whispers in your channel class as follows:
@@ -174,7 +174,9 @@ class ChatChannel < ApplicationCable::Channel
 end
 ```
 
-Adding `whisper: true` to the stream subscription enables **sending** broadcasts for this client; all subscribed client receive whispers (as regular broadcasts).
+Adding `whisper: true` to the stream subscription enables **sending** broadcasts for this client; all other subscribed clients receive whispers (as regular broadcasts). The sender doesn't receive its own whispers. Whispers are not stored in the stream history.
+
+Whispers also work with [signed streams](#signed-streams) (no channels required). For that, enable them at the AnyCable server side via the `--streams_whisper` option (or `ANYCABLE_STREAMS_WHISPER=true`).
 
 **IMPORTANT:** There can be only one whisper stream per channel subscription (since from the protocol perspective clients don't know about streams).
 
@@ -185,6 +187,8 @@ Adding `whisper: true` to the stream subscription enables **sending** broadcasts
 AnyCable provides a few helpers you can use in your views:
 
 - `action_cable_with_jwt_meta_tag`: an alternative to `action_cable_meta_tag` with [JWT support](./authentication.md#jwt-authentication).
+
+- `anycable_token_meta_tag`: renders a `cable-token` meta tag with a JWT (without adding it to the WebSocket URL). See [authentication](./authentication.md#jwt-authentication).
 
 - `signed_stream_name`: generates a signed stream name for [AnyCable signed streams](../anycable-go/signed_streams.md). If you want to generate signed stream names outside of views, you can use the `AnyCable::Rails.signed_stream_name` method.
 
@@ -199,8 +203,17 @@ AnyCable Rails comes with a couple of module you can add to your `ApplicationCab
 [AnyCable signed streams](../anycable-go/signed_streams.md) is automatically enabled as soon as you load the `anycable-rails` gem. That means, that you can subscribe to a specific "$pubsub" channel and provide a signed stream name to subscribe to Action Cable updates without creating any channels (similar to how Hotwire works):
 
 ```js
-const consumer = createConsumer();
+import { createCable } from "@anycable/web"
 
+const cable = createCable()
+const channel = cable.streamFromSigned("<signed stream>")
+
+channel.on("message", (msg) => console.log(msg))
+```
+
+Using `@rails/actioncable`'s consumer works, too:
+
+```js
 const channel = consumer.subscriptions.create({channel: "$pubsub", signed_stream_name: "<signed stream>"});
 ```
 

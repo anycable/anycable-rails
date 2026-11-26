@@ -10,10 +10,10 @@ This compatibility table shows which Action Cable features are supported by AnyC
 | Subscribe to channels | ✅ |
 | Parameterized subscriptions | ✅ |
 | Unsubscribe from channels | ✅ |
-| [Subscription Instance Variables](http://edgeapi.rubyonrails.org/classes/ActionCable/Channel/Streams.html) | ✅ \*\* |
+| [Subscription Instance Variables](https://api.rubyonrails.org/classes/ActionCable/Channel/Streams.html) | ✅ \*\* |
 | Performing Channel Actions | ✅ |
 | Streaming | ✅ |
-| [Custom stream callbacks](http://edgeapi.rubyonrails.org/classes/ActionCable/Channel/Streams.html) | 🚫 |
+| [Custom stream callbacks](https://api.rubyonrails.org/classes/ActionCable/Channel/Streams.html) | 🚫 |
 | Broadcasting | ✅ |
 | Periodical timers | 🚫 |
 | Disconnect remote clients | ✅ |
@@ -23,7 +23,7 @@ This compatibility table shows which Action Cable features are supported by AnyC
 
 \*\* See [channel state](./channels_state.md) for more information on subscription instance variables support.
 
-\*\*\* AnyCable (via `anycable-rails`) also supports [command callbacks](https://github.com/rails/rails/pull/44696) (`before_command`, `after_command`, `around_command`) for older Rails versions (event when not using AnyCable).
+\*\*\* AnyCable (via `anycable-rails`) also supports [command callbacks](https://github.com/rails/rails/pull/44696) (`before_command`, `after_command`, `around_command`) for older Rails versions (even when not using AnyCable).
 
 ## Runtime checks
 
@@ -31,7 +31,7 @@ AnyCable Rails provides a way to enforce compatibility through runtime checks.
 
 Runtime checks are monkey-patches which raise exceptions (`AnyCable::CompatibilityError`) when AnyCable-incompatible code is called.
 
-To enabled runtime checks add the following file to your configuration (e.g. `config/<env>.rb` or `config/initializers/anycable.rb`):
+To enable runtime checks add the following file to your configuration (e.g. `config/<env>.rb` or `config/initializers/anycable.rb`):
 
 ```ruby
 require "anycable/rails/compatibility"
@@ -83,7 +83,7 @@ bundle exec rubocop -r 'anycable/rails/rubocop' --only AnyCable
 
 ```sh
 bundle exec rubocop -r 'anycable/rails/rubocop' \
---only AnyCable/InstanceVars,AnyCable/PeriodicalTimers,AnyCable/InstanceVars
+--only AnyCable/InstanceVars,AnyCable/PeriodicalTimers,AnyCable/StreamFrom
 ```
 
 You can also install AnyCable Rails RuboCop extension as a separate gem (for example, if you use a dedicated RuboCop Gemfile):

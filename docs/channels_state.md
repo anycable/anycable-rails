@@ -17,7 +17,7 @@ end
 
 The instance variable `@room` lives only during the `#subscribed` call, it's not set when the `#speak` action is performed, 'cause it happens in the context of the new RoomChannel instance.
 
-The are two ways to fix this: using `params` or using _channel state accessors_.
+There are two ways to fix this: using `params` or using _channel state accessors_.
 
 ## Subscription `params`
 
