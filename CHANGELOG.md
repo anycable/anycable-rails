@@ -2,6 +2,10 @@
 
 ## main
 
+- Add an agent skill (`skills/anycable-rails`) for coding agents. ([@palkan][])
+
+  The skill covers installation and configuration, deployment, troubleshooting (with `wsdirector` scenarios for live checks), and best practices for real-time features. It is shipped with `anycable-rails-core` and installed by [Rails Hyperdrive](https://github.com/rails-hyperdrive/rails-hyperdrive).
+
 - Cast the presence ID to a string on leave, matching join. ([@ashwin47][])
 
   `#join_presence` already casts the ID via `#to_s`, but `#leave_presence` passed it through untouched, so a non-string `user_presence_id` (e.g. a numeric record id) raised `Invalid argument for string field 'id'` when building the presence response.

@@ -1,0 +1,51 @@
+# Check a custom Action Cable channel: connect, subscribe, perform an action, receive a broadcast.
+# Needs RPC (HTTP or gRPC): the AnyCable server calls Rails for every command.
+#
+# Env vars:
+#   CHANNEL  (required) channel class name, for example "ChatChannel"
+#   PARAMS   subscription params as JSON, for example '{"room_id":1}' (default '{}')
+#   ACTION   channel action to perform after all clients subscribe (optional)
+#   DATA     action payload as JSON (default '{}')
+#   EXPECT   expected broadcast payload as JSON, partial match (optional; default: any message)
+#   JWT      AnyCable JWT (sent as the `jid` query param)
+#   COOKIE   raw Cookie header, copied as is from the browser
+#   ORIGIN   Origin header
+#   TIMEOUT  seconds to wait for a broadcast (default 30)
+#
+# Run:
+#   CHANNEL=ChatChannel PARAMS='{"room_id":1}' ACTION=speak DATA='{"text":"hi"}' EXPECT='{"text":"hi"}' \
+#     COOKIE='_app_session=...' wsdirector -f channel.yml -u ws://localhost:8080/cable -s 2
+<% require "json" %>
+<% channel = ENV.fetch("CHANNEL") %>
+<% params = JSON.parse(ENV.fetch("PARAMS", "{}")) %>
+<% identifier = params.merge("channel" => channel).to_json %>
+<% headers = {"Cookie" => ENV["COOKIE"], "Origin" => ENV["ORIGIN"]}.compact %>
+<% options = {} %>
+<% options["query"] = {"jid" => ENV["JWT"]} if ENV["JWT"] %>
+<% options["headers"] = headers if headers.any? %>
+- client:
+    name: "member"
+    multiplier: ":scale"
+    protocol: "action_cable"
+    connection_options: <%= options.to_json %>
+    actions:
+      - subscribe:
+          channel: "<%= channel %>"
+          params: <%= params.to_json %>
+      # Wait until all clients subscribe
+      - wait_all
+<% if ENV["ACTION"] %>
+      - perform:
+          channel: "<%= channel %>"
+          params: <%= params.to_json %>
+          action: "<%= ENV["ACTION"] %>"
+          data: <%= ENV.fetch("DATA", "{}") %>
+<% end %>
+      - receive:
+          timeout: <%= ENV.fetch("TIMEOUT", "30").to_i %>
+          print: true
+          data>:
+            identifier: '<%= identifier %>'
+<% if ENV["EXPECT"] %>
+            message: <%= ENV["EXPECT"] %>
+<% end %>

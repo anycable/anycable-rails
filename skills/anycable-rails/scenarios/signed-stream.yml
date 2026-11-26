@@ -1,0 +1,38 @@
+# Check a signed stream subscription and broadcast delivery (Turbo Streams or $pubsub).
+#
+# Env vars:
+#   STREAM   (required) signed stream name, for example from `signed-stream-name` in the page HTML
+#   CHANNEL  "Turbo::StreamsChannel" (default) or "$pubsub"
+#   JWT      AnyCable JWT (sent as the `jid` query param)
+#   COOKIE   raw Cookie header, copied as is from the browser (for RPC + cookies auth)
+#   ORIGIN   Origin header (when the server checks allowed origins)
+#   TIMEOUT  seconds to wait for a broadcast (default 30); 0 = only check the subscription
+#
+# Run:
+#   STREAM=... JWT=... wsdirector -f signed-stream.yml -u ws://localhost:8080/cable
+#   Add `-s 10` to run 10 listeners.
+<% channel = ENV.fetch("CHANNEL", "Turbo::StreamsChannel") %>
+<% stream = ENV.fetch("STREAM") %>
+<% timeout = ENV.fetch("TIMEOUT", "30").to_i %>
+<% headers = {"Cookie" => ENV["COOKIE"], "Origin" => ENV["ORIGIN"]}.compact %>
+<% options = {} %>
+<% options["query"] = {"jid" => ENV["JWT"]} if ENV["JWT"] %>
+<% options["headers"] = headers if headers.any? %>
+- client:
+    name: "listener"
+    multiplier: ":scale"
+    protocol: "action_cable"
+    connection_options: <%= options.to_json %>
+    actions:
+      - subscribe:
+          channel: "<%= channel %>"
+          params:
+            signed_stream_name: "<%= stream %>"
+<% if timeout > 0 %>
+      - receive:
+          timeout: <%= timeout %>
+          print: true
+          # Match only the identifier: Turbo payloads are HTML strings
+          data>:
+            identifier: '<%= {signed_stream_name: stream, channel: channel}.to_json %>'
+<% end %>

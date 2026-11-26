@@ -19,10 +19,12 @@ Gem::Specification.new do |spec|
     "homepage_uri" => "https://anycable.io/",
     "source_code_uri" => "http://github.com/anycable/anycable-rails",
     "funding_uri" => "https://github.com/sponsors/anycable",
-    "rubygems_mfa_required" => "true"
+    "rubygems_mfa_required" => "true",
+    "hyperdrive_targets" => "actioncable",
+    "hyperdrive_artifacts" => "skill"
   }
 
-  spec.files = Dir.glob("lib/**/*") + %w[README.md MIT-LICENSE CHANGELOG.md]
+  spec.files = Dir.glob("lib/**/*") + Dir.glob("skills/**/*") + %w[README.md MIT-LICENSE CHANGELOG.md]
   spec.require_paths = ["lib"]
 
   spec.required_ruby_version = ">= 2.7"
