@@ -2,6 +2,8 @@
 
 ## main
 
+## 1.6.3 (2026-11-29)
+
 - Fix and improve generators. ([@palkan][])
 
 - Add Puma plugin to run AnyCable server in development. ([@palkan][])
