@@ -7,4 +7,6 @@ source "https://rubygems.org" do
   gem "actioncable-next"
   gem "rails"
   gem "puma"
+  # Action Cable Redis subscription adapter does not deliver broadcasts with redis 6.x
+  gem "redis", "< 6"
 end

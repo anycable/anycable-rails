@@ -2,6 +2,9 @@ source "https://rubygems.org"
 
 gem "rails", "~> 8.0.0.beta1"
 gem "rspec-rails"
+
+# Active Support < 8.1 passes the `quirks_mode` option removed in json 3.0
+gem "json", "< 3"
 gem "sqlite3"
 
 eval_gemfile "./rubocop.gemfile"

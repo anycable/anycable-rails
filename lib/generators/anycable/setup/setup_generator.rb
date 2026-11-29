@@ -373,7 +373,7 @@ module AnyCableRailsGenerators
       YML
 
       if grpc?
-        snippet << <<~YML
+        snippet += <<~YML
 
           anycable:
             <<: *rails

@@ -5,6 +5,9 @@ gem "activerecord"
 gem "activejob"
 gem "rspec-rails"
 
+# Active Support < 8.1 passes the `quirks_mode` option removed in json 3.0
+gem "json", "< 3"
+
 if RUBY_VERSION >= "3.0.0"
   gem "sqlite3", "~> 2.0"
 else

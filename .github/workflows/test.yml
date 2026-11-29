@@ -14,7 +14,6 @@ jobs:
     env:
       BUNDLE_JOBS: 4
       BUNDLE_RETRY: 3
-      BUNDLE_FORCE_RUBY_PLATFORM: 1
       CI: true
       BUNDLE_GEMFILE: gemfiles/${{ matrix.gemfile }}.gemfile
     services:
@@ -52,11 +51,11 @@ jobs:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
       - name: Run RSpec
-        continue-on-error: ${{ matrix.allow_failure }}
+        continue-on-error: ${{ matrix.allow_failure || false }}
         run: |
           bundle exec rake spec
       - name: Run compatibility specs
-        continue-on-error: ${{ matrix.allow_failure }}
+        continue-on-error: ${{ matrix.allow_failure || false }}
         run: |
           bundle exec rake spec:compatibility
 
@@ -66,7 +65,6 @@ jobs:
     env:
       BUNDLE_JOBS: 4
       BUNDLE_RETRY: 3
-      BUNDLE_FORCE_RUBY_PLATFORM: 1
       CI: true
       BUNDLE_GEMFILE: "gemfiles/anyt.gemfile"
     services:

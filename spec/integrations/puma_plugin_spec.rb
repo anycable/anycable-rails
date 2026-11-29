@@ -60,9 +60,10 @@ describe "Puma plugin" do
 
   def start_puma
     # Use a clean Bundler env: Puma re-execs itself on restart and needs a complete Bundler setup
+    gemfile = Bundler.default_gemfile.to_s
     pid = Bundler.with_original_env do
       Process.spawn(
-        {"BUNDLE_GEMFILE" => File.join(PROJECT_ROOT, "Gemfile")},
+        {"BUNDLE_GEMFILE" => gemfile},
         "bundle", "exec", "puma", "-C", puma_config, rackup,
         chdir: dir, out: [puma_log, "a"], err: [:child, :out]
       )
