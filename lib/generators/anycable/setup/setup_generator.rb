@@ -9,7 +9,7 @@ module AnyCableRailsGenerators
     source_root File.expand_path("templates", __dir__)
 
     DOCS_ROOT = "https://docs.anycable.io"
-    DEVELOPMENT_METHODS = %w[skip bin docker].freeze
+    DEVELOPMENT_METHODS = %w[skip bin puma docker].freeze
     DEPLOYMENT_METHODS = %w[skip thruster fly heroku anycable_plus].freeze
     RPC_IMPL = %w[none grpc http].freeze
 
@@ -86,7 +86,7 @@ module AnyCableRailsGenerators
       end
 
       # Fast-track for local development
-      if file_exists?("bin/dev") && file_exists?("Procfile.dev")
+      if !@development && file_exists?("bin/dev") && file_exists?("Procfile.dev")
         @development = "bin"
       end
 
@@ -96,13 +96,20 @@ module AnyCableRailsGenerators
           You can run AnyCable server locally (recommended for most cases) or as a Docker container (in case you develop in a containerized environment).
 
           For a local installation, we provide a convenient binstub (`bin/anycable-go`) which automatically
-          installs AnyCable server for the current platform.
+          installs AnyCable server for the current platform. You can run it:
+            - via Procfile.dev (bin) — together with other processes using foreman or overmind;
+            - via Puma plugin (puma) — AnyCable server starts and stops with your Rails server.
         MSG
         say ""
 
-        answer = ask "Which way to run AnyCable server locally would you prefer?", limited_to: %w[bin docker skip], default: "bin"
+        answer = ask "Which way to run AnyCable server locally would you prefer?", limited_to: %w[bin puma docker skip], default: default_development_method
 
         @development = answer
+      end
+
+      if @development == "puma" && grpc?
+        say_status :warn, "Puma plugin doesn't run the gRPC server. Using Procfile.dev instead", :yellow
+        @development = "bin"
       end
 
       case @development
@@ -127,7 +134,7 @@ module AnyCableRailsGenerators
       return unless rubocop?
 
       say_status :info, "🤖 Running static compatibility checks with RuboCop"
-      res = run "bundle exec rubocop -r 'anycable/rails/compatibility/rubocop' --only AnyCable/InstanceVars,AnyCable/PeriodicalTimers,AnyCable/InstanceVars"
+      res = run "bundle exec rubocop -r 'anycable/rails/compatibility/rubocop' --only AnyCable/InstanceVars,AnyCable/PeriodicalTimers,AnyCable/StreamFrom"
 
       unless res
         say_status :help, "⚠️  Please, take a look at the incompatibilities above and fix them"
@@ -200,6 +207,10 @@ module AnyCableRailsGenerators
           // Prevent frequent resubscriptions during morphing or navigation
           start(cable, { delayedUnsubscribe: true })
         JS
+
+        @todos << "⚠️  `@hotwired/turbo-rails` has been replaced with `@hotwired/turbo` in app/javascript/application.js.\n" \
+          "      Links and forms with `data-turbo-method` (e.g., `delete`) now send real PATCH/PUT/DELETE requests (no `_method` param),\n" \
+          "      and a 302 redirect after them is followed with the same method. Make sure these actions redirect with `status: :see_other`"
         return
       end
 
@@ -237,6 +248,13 @@ module AnyCableRailsGenerators
     end
 
     private
+
+    def default_development_method
+      return "bin" if grpc? || file_exists?("Procfile.dev")
+      return "puma" if file_exists?("config/puma.rb")
+
+      "bin"
+    end
 
     def redis?
       !!gemfile_lock&.match?(/^\s+redis\b/)
@@ -324,77 +342,88 @@ module AnyCableRailsGenerators
 
       say "Here is an example snippet for Docker Compose:"
 
-      if @rpc_impl == "grpc"
-        say <<~YML
-          ─────────────────────────────────────────
-          # your Rails application service
-          rails: &rails
-            # ...
-            ports:
-              - '3000:3000'
-            environment: &rails_environment
-              # ...
-              ANYCABLE_HTTP_BROADCAST_URL: http://ws:8090/_broadcast
-            depends_on: &rails_depends_on
-              #...
-              anycable:
-                condition: service_started
+      # The server reads settings from the anycable.toml file (mounted into the container);
+      # environment variables override the values that are different in Docker
+      ws_environment = ["ANYCABLE_HOST: \"0.0.0.0\""]
+      ws_environment << "ANYCABLE_RPC_HOST: http://rails:3000/_anycable" if http_rpc?
+      ws_environment << "ANYCABLE_RPC_HOST: anycable:50051" if grpc?
 
-          ws:
-            image: anycable/anycable-go:1.6
-            ports:
-              - '8080:8080'
-              - '8090'
-            environment:
-              ANYCABLE_HOST: "0.0.0.0"
-              ANYCABLE_BROADCAST_ADAPTER: http
-              ANYCABLE_RPC_HOST: anycable:50051
-              ANYCABLE_DEBUG: ${ANYCABLE_DEBUG:-true}
-              ANYCABLE_SECRET: "anycable-local-secret"
+      snippet = <<~YML
+        # Your Rails application service
+        rails: &rails
+          # ...
+          ports:
+            - '3000:3000'
+          environment: &rails_environment
+            # ...
+            ANYCABLE_HTTP_BROADCAST_URL: http://ws:8080/_broadcast
+          depends_on: &rails_depends_on
+            # ...
+            ws:
+              condition: service_started
+
+        ws:
+          image: anycable/anycable-go:1.6
+          ports:
+            - '8080:8080'
+          volumes:
+            - ./anycable.toml:/etc/anycable/anycable.toml:ro
+          environment:
+            #{ws_environment.join("\n    ")}
+      YML
+
+      if grpc?
+        snippet << <<~YML
 
           anycable:
             <<: *rails
             command: bundle exec anycable
+            ports:
+              - '50051'
             environment:
               <<: *rails_environment
               ANYCABLE_RPC_HOST: 0.0.0.0:50051
-            ports:
-              - '50051'
             depends_on:
               <<: *rails_depends_on
-              ws:
-                condition: service_started
-          ─────────────────────────────────────────
-        YML
-      else
-        say <<~YML
-          ─────────────────────────────────────────
-          # Your Rails application service
-          rails: &rails
-            # ...
-            ports:
-              - '3000:3000'
-            environment: &rails_environment
-              # ...
-              ANYCABLE_HTTP_BROADCAST_URL: http://ws:8090/_broadcast
-            depends_on: &rails_depends_on
-              #...
-              anycable:
-                condition: service_started
-
-          ws:
-            image: anycable/anycable-go:1.5
-            ports:
-              - '8080:8080'
-            environment:
-              ANYCABLE_HOST: "0.0.0.0"
-              ANYCABLE_BROADCAST_ADAPTER: http
-              ANYCABLE_RPC_HOST: http://rails:3000/_anycable
-              ANYCABLE_DEBUG: ${ANYCABLE_DEBUG:-true}
-              ANYCABLE_SECRET: "anycable-local-secret"
-          ─────────────────────────────────────────
         YML
       end
+
+      say "─────────────────────────────────────────"
+      say snippet
+      say "─────────────────────────────────────────"
+
+      @todos << "Add the AnyCable services to your Docker Compose file (see the snippet above)"
+    end
+
+    def install_for_puma
+      unless file_exists?("bin/anycable-go")
+        generate "anycable:bin", "--version #{options[:version]}"
+      end
+
+      unless file_exists?("config/puma.rb")
+        @todos << "⚠️  Add `plugin :anycable if ENV[\"ANYCABLE_IN_PUMA\"]` to your Puma configuration file"
+        return
+      end
+
+      in_root do
+        contents = File.read("config/puma.rb")
+        next if contents.match?(/^\s*plugin\s+:anycable\b/)
+
+        plugin = <<~RUBY
+          # Run AnyCable server together with Puma (set ANYCABLE_IN_PUMA=1 to enable)
+          plugin :anycable if ENV["ANYCABLE_IN_PUMA"]
+        RUBY
+
+        # Put the plugin before Solid Queue: Puma runs the stop hooks in the order of plugins,
+        # and the Solid Queue hook may fail and prevent the following ones from running
+        if contents.match?(/^\s*plugin\s+:solid_queue\b/)
+          inject_into_file "config/puma.rb", "#{plugin}\n", before: /^\s*plugin\s+:solid_queue\b.*$/
+        else
+          append_file "config/puma.rb", "\n#{plugin}"
+        end
+      end
+
+      @todos << "Run your Rails server with ANYCABLE_IN_PUMA=1 to start AnyCable server via Puma plugin (e.g., `ANYCABLE_IN_PUMA=1 bin/rails s`)"
     end
 
     def install_for_bin
@@ -459,13 +488,15 @@ module AnyCableRailsGenerators
       in_root do
         contents = File.read(file_name)
 
+        append_file file_name, "\n", force: true unless contents.empty? || contents.end_with?("\n")
+
         if grpc?
           unless contents.match?(/^anycable:\s/)
             append_file file_name, "anycable: bundle exec anycable\n", force: true
           end
         end
         unless contents.match?(/^ws:\s/)
-          append_file file_name, "ws: bin/anycable-go --port 8080", force: true
+          append_file file_name, "ws: bin/anycable-go --port 8080\n", force: true
         end
       end
     end
@@ -500,7 +531,10 @@ module AnyCableRailsGenerators
     end
 
     def inform_jwt_identifiers(path)
-      return unless file_exists?("app/channels/application_cable/connection.rb")
+      unless file_exists?("app/channels/application_cable/connection.rb")
+        @todos << "To identify users (e.g., for presence or channels), pass identifiers to the #action_cable_with_jwt_meta_tag in #{path} (e.g., `action_cable_with_jwt_meta_tag(user: current_user)`). Read more: 👉 #{DOCS_ROOT}/rails/authentication?id=jwt-authentication"
+        return
+      end
 
       in_root do
         contents = File.read("app/channels/application_cable/connection.rb")
@@ -514,9 +548,11 @@ module AnyCableRailsGenerators
     def install_js_packages
       if file_exists?("config/importmap.rb") && file_exists?("bin/importmap")
         run "bin/importmap pin @hotwired/turbo @anycable/web @anycable/turbo-stream"
+        # @hotwired/turbo-rails is no longer used by the application.js
+        gsub_file "config/importmap.rb", /^pin "@hotwired\/turbo-rails".*\n/, ""
       elsif file_exists?("yarn.lock")
         run "yarn add @anycable/web @anycable/turbo-stream"
-      elsif file_exists?("package-json.lock")
+      elsif file_exists?("package-lock.json")
         run "npm install @anycable/web @anycable/turbo-stream"
       else
         false

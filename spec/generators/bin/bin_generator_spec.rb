@@ -53,13 +53,58 @@ describe AnyCableRailsGenerators::BinGenerator, type: :generator do
     end
   end
 
+  it "replaces the shell process with the server" do
+    is_expected.to contain(%(exec ./bin/dist/anycable-go "$@"))
+    is_expected.to contain("if [ ! -x ./bin/dist/anycable-go ]; then")
+  end
+
   context "when version is specified" do
-    before { opts << "--version=1.4" }
+    let(:gen) { generator(["--version=1.6.3"]) }
 
     it "creates bin/anycable-go with the specified version" do
-      subject
-      expect(file("bin/anycable-go")).to exist
-      expect(file("bin/anycable-go")).to contain("1.4.0")
+      expect(gen).not_to receive(:fetch_release_tags)
+      gen.invoke_all
+      expect(file("bin/anycable-go")).to contain(%(version="1.6.3"))
+    end
+  end
+
+  context "when a partial version is specified" do
+    let(:gen) { generator(["--version=1.6"]) }
+    let(:tags) { %w[v1.7.0 v1.6.22 v1.6.9 v1.6.10 v1.5.4 v1.6.23-rc.1] }
+
+    before do
+      allow(gen).to receive(:fetch_release_tags).with("anycable/anycable").and_return(tags)
+    end
+
+    it "uses the latest patch version" do
+      silence_stream($stdout) { gen.invoke_all }
+      expect(file("bin/anycable-go")).to contain(%(version="1.6.22"))
+    end
+
+    context "when releases are not available" do
+      before do
+        allow(gen).to receive(:fetch_release_tags).and_raise(SocketError)
+      end
+
+      it "uses the fallback version and warns" do
+        out = capture(:stdout) { gen.invoke_all }
+        expect(out).to include("Failed to find the latest AnyCable server release for 1.6. Using 1.6.22")
+        expect(file("bin/anycable-go")).to contain(%(version="1.6.22"))
+      end
+    end
+
+    context "when the fallback version doesn't match" do
+      let(:gen) { generator(["--version=1.5"]) }
+
+      before do
+        allow(gen).to receive(:fetch_release_tags).with("anycable/anycable-go").and_return([])
+      end
+
+      it "uses the first patch version and warns" do
+        out = capture(:stdout) { gen.invoke_all }
+        expect(out).to include("Using 1.5.0")
+        expect(file("bin/anycable-go")).to contain(%(version="1.5.0"))
+      end
     end
   end
 end

@@ -7,4 +7,6 @@ Example:
     This will create:
         `bin/anycable-go`.
 
-    rails generate anycable:bin --version=1.4.0
+    rails generate anycable:bin --version=1.6
+
+    A partial version is resolved to the latest patch release (e.g., 1.6.22).

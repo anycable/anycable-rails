@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "generators/anycable/with_os_helpers"
+require "generators/anycable/with_release_helpers"
 
 module AnyCableRailsGenerators
   # Downloads anycable-go binary
@@ -8,6 +9,7 @@ module AnyCableRailsGenerators
     namespace "anycable:download"
 
     include WithOSHelpers
+    include WithReleaseHelpers
 
     VERSION = "latest"
 
@@ -40,17 +42,6 @@ module AnyCableRailsGenerators
         new_release_url(version)
       else
         legacy_release_url(version)
-      end
-    end
-
-    def repository_name(version)
-      return "anycable/anycable" if version == "latest"
-
-      major, minor, = Gem::Version.new(version).segments
-      if (major >= 1 && minor >= 6) || (major > 1)
-        "anycable/anycable"
-      else
-        "anycable/anycable-go"
       end
     end
 

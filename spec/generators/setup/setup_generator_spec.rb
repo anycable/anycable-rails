@@ -154,6 +154,32 @@ describe AnyCableRailsGenerators::SetupGenerator, type: :generator do
       expect(file("app/views/layouts/application.html.erb")).to contain(%(<%= action_cable_with_jwt_meta_tag %>))
     end
 
+    it "suggests passing identifiers when there is no connection class" do
+      out = capture(:stdout) { gen.invoke_all }
+      expect(out).to include("action_cable_with_jwt_meta_tag(user: current_user)")
+    end
+
+    context "when connection class has identifiers" do
+      before do
+        FileUtils.mkdir_p(File.join(destination_root, "app/channels/application_cable"))
+        File.write(
+          File.join(destination_root, "app/channels/application_cable/connection.rb"),
+          <<~RUBY
+            module ApplicationCable
+              class Connection < ActionCable::Connection::Base
+                identified_by :current_user
+              end
+            end
+          RUBY
+        )
+      end
+
+      it "asks to provide the identifiers" do
+        out = capture(:stdout) { gen.invoke_all }
+        expect(out).to include("provide the correct connection identifiers")
+      end
+    end
+
     context "when no application.html" do
       let(:removed_files) { %w[app/views/layouts/application.html.erb] }
 
@@ -200,9 +226,162 @@ describe AnyCableRailsGenerators::SetupGenerator, type: :generator do
   context "when docker environment" do
     let(:opts) { {development: "docker"} }
 
+    def compose_snippet(out)
+      out.split("─────────────────────────────────────────")[1]
+    end
+
     it "shows a Docker Compose snippet" do
-      expect(gen).to receive(:install_for_docker)
-      silence_stream($stdout) { gen.invoke_all }
+      out = capture(:stdout) { gen.invoke_all }
+      snippet = YAML.safe_load(compose_snippet(out), aliases: true)
+
+      expect(snippet.dig("rails", "environment", "ANYCABLE_HTTP_BROADCAST_URL")).to eq "http://ws:8080/_broadcast"
+      expect(snippet.dig("rails", "depends_on")).to have_key("ws")
+      expect(snippet.dig("ws", "image")).to eq "anycable/anycable-go:1.6"
+      expect(snippet.dig("ws", "volumes")).to eq ["./anycable.toml:/etc/anycable/anycable.toml:ro"]
+      expect(snippet.dig("ws", "environment")).to eq("ANYCABLE_HOST" => "0.0.0.0")
+      expect(snippet).not_to have_key("anycable")
+
+      expect(out).to include("Add the AnyCable services to your Docker Compose file")
+    end
+
+    context "when Procfile.dev and bin/dev exist" do
+      before { File.write(File.join(destination_root, "bin/dev"), %(exec foreman start -f Procfile.dev "$@")) }
+
+      it "respects the explicit option" do
+        expect(gen).to receive(:install_for_docker)
+        expect(gen).not_to receive(:install_for_bin)
+        silence_stream($stdout) { gen.invoke_all }
+      end
+    end
+
+    context "when using HTTP RPC" do
+      let(:opts) { super().merge(rpc: "http") }
+
+      it "sets the RPC host" do
+        out = capture(:stdout) { gen.invoke_all }
+        snippet = YAML.safe_load(compose_snippet(out), aliases: true)
+
+        expect(snippet.dig("ws", "environment", "ANYCABLE_RPC_HOST")).to eq "http://rails:3000/_anycable"
+        expect(snippet).not_to have_key("anycable")
+      end
+    end
+
+    context "when using gRPC" do
+      let(:opts) { super().merge(rpc: "grpc") }
+
+      it "adds the gRPC service" do
+        out = capture(:stdout) { gen.invoke_all }
+        snippet = YAML.safe_load(compose_snippet(out), aliases: true)
+
+        expect(snippet.dig("ws", "environment", "ANYCABLE_RPC_HOST")).to eq "anycable:50051"
+        expect(snippet.dig("anycable", "command")).to eq "bundle exec anycable"
+        expect(snippet.dig("anycable", "environment", "ANYCABLE_RPC_HOST")).to eq "0.0.0.0:50051"
+        expect(snippet.dig("anycable", "environment", "ANYCABLE_HTTP_BROADCAST_URL")).to eq "http://ws:8080/_broadcast"
+      end
+    end
+  end
+
+  context "when puma environment" do
+    let(:opts) { {development: "puma"} }
+    let(:puma_rb) { File.join(destination_root, "config/puma.rb") }
+
+    before do
+      File.write(puma_rb, <<~RUBY)
+        port ENV.fetch("PORT", 3000)
+
+        plugin :tmp_restart
+
+        plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
+      RUBY
+    end
+
+    subject do
+      expect(gen).to receive(:generate).with("anycable:bin", "--version latest")
+      capture(:stdout) { gen.invoke_all }
+    end
+
+    it "adds the plugin before Solid Queue" do
+      out = subject
+
+      contents = File.read(puma_rb)
+      expect(contents).to include(%(plugin :anycable if ENV["ANYCABLE_IN_PUMA"]))
+      expect(contents.index("plugin :anycable")).to be < contents.index("plugin :solid_queue")
+      expect(out).to include("ANYCABLE_IN_PUMA=1 bin/rails s")
+    end
+
+    it "doesn't touch Procfile.dev and bin/dev" do
+      before_procfile = File.read(File.join(destination_root, "Procfile.dev"))
+      subject
+      expect(File.read(File.join(destination_root, "Procfile.dev"))).to eq(before_procfile)
+      expect(file("bin/dev")).not_to exist
+    end
+
+    context "without Solid Queue" do
+      before { File.write(puma_rb, "plugin :tmp_restart\n") }
+
+      it "appends the plugin" do
+        subject
+        expect(File.read(puma_rb)).to end_with(%(plugin :anycable if ENV["ANYCABLE_IN_PUMA"]\n))
+      end
+    end
+
+    context "when the plugin is already added" do
+      before { File.write(puma_rb, %(plugin :anycable\n)) }
+
+      it "keeps the file" do
+        subject
+        expect(File.read(puma_rb)).to eq(%(plugin :anycable\n))
+      end
+    end
+
+    context "without config/puma.rb" do
+      before { FileUtils.rm(puma_rb) }
+
+      it "suggests adding the plugin" do
+        expect(subject).to include(%(Add `plugin :anycable if ENV["ANYCABLE_IN_PUMA"]`))
+      end
+    end
+
+    context "when using gRPC" do
+      let(:opts) { super().merge(rpc: "grpc") }
+
+      it "falls back to Procfile.dev" do
+        out = subject
+        expect(out).to include("Puma plugin doesn't run the gRPC server")
+        expect(File.read(puma_rb)).not_to include("plugin :anycable")
+        expect(file("Procfile.dev")).to contain("anycable: bundle exec anycable")
+      end
+    end
+  end
+
+  describe "default development method" do
+    let(:base_opts) { {rpc: "none"} }
+
+    def default_method
+      gen.send(:rpc_implementation)
+      gen.send(:default_development_method)
+    end
+
+    before { File.write(File.join(destination_root, "config/puma.rb"), "") }
+
+    it "uses Procfile.dev when it exists" do
+      expect(default_method).to eq "bin"
+    end
+
+    context "without Procfile.dev" do
+      let(:removed_files) { %w[Procfile.dev] }
+
+      it "uses Puma plugin" do
+        expect(default_method).to eq "puma"
+      end
+
+      context "when using gRPC" do
+        let(:base_opts) { {rpc: "grpc"} }
+
+        it "uses Procfile.dev" do
+          expect(default_method).to eq "bin"
+        end
+      end
     end
   end
 
@@ -225,6 +404,16 @@ describe AnyCableRailsGenerators::SetupGenerator, type: :generator do
           .not_to contain("anycable: bundle exec anycable")
       end
 
+      context "without a trailing newline" do
+        before { File.write(File.join(destination_root, "Procfile.dev"), "web: bin/rails server") }
+
+        it "adds the process on a new line" do
+          subject
+          expect(File.read(File.join(destination_root, "Procfile.dev")))
+            .to eq("web: bin/rails server\nws: bin/anycable-go --port 8080\n")
+        end
+      end
+
       context "when using gRPC" do
         let(:opts) { super().merge(rpc: "grpc") }
 
@@ -242,9 +431,18 @@ describe AnyCableRailsGenerators::SetupGenerator, type: :generator do
 
       it "creates Procfile.dev" do
         expect(subject)
-          .to contain("anycable: bundle exec anycable")
+          .not_to contain("anycable: bundle exec anycable")
         expect(subject)
           .to contain("ws: bin/anycable-go")
+      end
+
+      context "when using gRPC" do
+        let(:opts) { super().merge(rpc: "grpc") }
+
+        it "adds the gRPC server" do
+          expect(subject)
+            .to contain("anycable: bundle exec anycable")
+        end
       end
 
       context "with bin/dev" do
@@ -307,6 +505,27 @@ describe AnyCableRailsGenerators::SetupGenerator, type: :generator do
       expect(file("app/javascript/application.js")).to contain(%(import { createCable } from "@anycable/web"))
       expect(file("app/javascript/application.js")).to contain(%(const cable = createCable({ protocol: 'actioncable-v1-ext-json' })))
       expect(file("app/javascript/application.js")).to contain(%(start(cable, { delayedUnsubscribe: true })))
+      expect(file("config/importmap.rb")).not_to contain("@hotwired/turbo-rails")
+      expect(file("config/importmap.rb")).to contain(%(pin "@hotwired/stimulus"))
+    end
+
+    it "warns about the turbo-rails method encoding" do
+      allow(gen).to receive(:run).and_return(true)
+      out = capture(:stdout) { gen.invoke_all }
+      expect(out).to include("status: :see_other")
+    end
+
+    context "with npm" do
+      before do
+        FileUtils.rm(File.join(destination_root, "config/importmap.rb"))
+        File.write(File.join(destination_root, "package-lock.json"), "{}")
+      end
+
+      it "installs packages with npm" do
+        expect(gen)
+          .to receive(:run).with("npm install @anycable/web @anycable/turbo-stream").and_return(true)
+        silence_stream($stdout) { gen.invoke_all }
+      end
     end
   end
 
@@ -345,7 +564,7 @@ describe AnyCableRailsGenerators::SetupGenerator, type: :generator do
       expect(gen)
         .to receive(:run).with(
           "bundle exec rubocop -r 'anycable/rails/compatibility/rubocop' " \
-          "--only AnyCable/InstanceVars,AnyCable/PeriodicalTimers,AnyCable/InstanceVars"
+          "--only AnyCable/InstanceVars,AnyCable/PeriodicalTimers,AnyCable/StreamFrom"
         )
       silence_stream($stdout) { gen.invoke_all }
     end

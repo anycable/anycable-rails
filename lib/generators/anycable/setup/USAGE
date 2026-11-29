@@ -3,3 +3,11 @@ Description:
 
 Example:
     rails generate anycable:setup
+
+    rails generate anycable:setup --rpc=none --development=puma --version=1.6
+
+    Development options:
+        bin    — run bin/anycable-go via Procfile.dev (bin/dev)
+        puma   — run bin/anycable-go via Puma plugin (ANYCABLE_IN_PUMA=1)
+        docker — print a Docker Compose snippet
+        skip   — do not configure AnyCable server for development

@@ -2,6 +2,8 @@
 
 ## main
 
+- Fix and improve generators. ([@palkan][])
+
 - Add Puma plugin to run AnyCable server in development. ([@palkan][])
 
   Add `plugin :anycable if ENV["ANYCABLE_IN_PUMA"]` to `config/puma.rb`. The plugin starts `bin/anycable-go` after Puma boots, keeps it running during Puma restarts, and stops it with Puma. Use `anycable_command`, `anycable_log` and `anycable_pidfile` to change the defaults.

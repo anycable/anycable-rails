@@ -1,18 +1,20 @@
 # frozen_string_literal: true
 
-require "generators/anycable/with_os_helpers"
+require "generators/anycable/with_release_helpers"
 
 module AnyCableRailsGenerators
   # Generates bin/anycable-go binstub
   class BinGenerator < ::Rails::Generators::Base
     namespace "anycable:bin"
 
+    include WithReleaseHelpers
+
     source_root File.expand_path("templates", __dir__)
 
     class_option :version,
       type: :string,
       desc: "Specify AnyCable server version (defaults to latest release)",
-      version: "latest"
+      default: "latest"
 
     def generate_bin
       inside("bin") do
@@ -43,10 +45,9 @@ module AnyCableRailsGenerators
       return unless version
       return if version.chomp == "latest"
 
-      # We need a full version for bin/anycable-go script
-      segments = Gem::Version.new(version).segments
-      segments << 0 until segments.size >= 3
-      segments.join(".")
+      # We need a full version for bin/anycable-go script:
+      # a partial one (e.g., "1.6") resolves to the latest patch release
+      resolve_version(version)
     end
   end
 end
