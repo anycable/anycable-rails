@@ -2,6 +2,10 @@
 
 ## main
 
+- Add Puma plugin to run AnyCable server in development. ([@palkan][])
+
+  Add `plugin :anycable if ENV["ANYCABLE_IN_PUMA"]` to `config/puma.rb`. The plugin starts `bin/anycable-go` after Puma boots, keeps it running during Puma restarts, and stops it with Puma. Use `anycable_command`, `anycable_log` and `anycable_pidfile` to change the defaults.
+
 - Add an agent skill (`skills/anycable-rails`) for coding agents. ([@palkan][])
 
   The skill covers installation and configuration, deployment, troubleshooting (with `wsdirector` scenarios for live checks), and best practices for real-time features. It is shipped with `anycable-rails-core` and installed by [Rails Hyperdrive](https://github.com/rails-hyperdrive/rails-hyperdrive).
