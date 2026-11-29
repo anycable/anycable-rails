@@ -436,6 +436,14 @@ describe AnyCableRailsGenerators::SetupGenerator, type: :generator do
           .to contain("ws: bin/anycable-go")
       end
 
+      context "with --skip-procfile" do
+        let(:opts) { super().merge(skip_procfile: true) }
+
+        it "doesn't create Procfile.dev" do
+          expect(subject).not_to exist
+        end
+      end
+
       context "when using gRPC" do
         let(:opts) { super().merge(rpc: "grpc") }
 

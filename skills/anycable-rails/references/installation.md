@@ -36,19 +36,21 @@ Docs: <https://docs.anycable.io/anycable-go/rpc>, <https://docs.anycable.io/ruby
    bundle add anycable-rails        # for gRPC (adds the gRPC server)
    ```
 
-2. Run the generator with explicit flags. Without flags, it asks questions in the terminal.
+2. Ask the user how to run the AnyCable server in development. Recommend the option from §8. Do not select it yourself.
+3. Run the generator with explicit flags. Without flags, it asks questions in the terminal.
 
    ```sh
-   bin/rails g anycable:setup --rpc=none --development=bin --version=1.6
+   bin/rails g anycable:setup --rpc=none --development=puma --version=1.6
    ```
 
    | Flag | Values | Meaning |
    |---|---|---|
    | `--rpc` | `none`, `http`, `grpc` | RPC mode. Without it, the generator detects Hotwire-only apps as `none` and asks otherwise. |
-   | `--development` | `bin`, `docker`, `skip` | How to run the server locally. `bin` adds `bin/anycable-go` and a `Procfile.dev` entry. If `bin/dev` and `Procfile.dev` exist, the generator always uses `bin`. |
-   | `--version` | for example `1.6` | The `anycable-go` version for `bin/anycable-go`. Default is `latest`. Pin a version. |
+   | `--development` | `bin`, `puma`, `docker`, `skip` | How to run the server locally (§8). Without it, the generator uses `bin` if `bin/dev` and `Procfile.dev` exist, and asks otherwise. |
+   | `--version` | for example `1.6` | The `anycable-go` version for `bin/anycable-go`. Default is `latest`. Pin a minor version: the generator writes the latest patch release (for example, `1.6.22`) into `bin/anycable-go`. |
+   | `--skip-procfile` | | Do not create `Procfile.dev`. |
 
-3. Read the generator output. It ends with a TODO list. Do every item.
+4. Read the generator output. It ends with a TODO list. Do every item.
 
 ## 3. What the generator changes
 
@@ -60,13 +62,11 @@ Docs: <https://docs.anycable.io/anycable-go/rpc>, <https://docs.anycable.io/ruby
 | Layout `application.html.erb` | Adds `action_cable_meta_tag` (RPC) or `action_cable_with_jwt_meta_tag` (no RPC) after `csp_meta_tag`. | Pass the identifiers to the JWT tag (§4). |
 | `config/application.rb` | Adds `config.turbo.signed_stream_verifier_key = AnyCable.config.secret` (Hotwire apps). Adds `require "action_cable/engine"` if missing. | Keep it. Turbo and AnyCable must sign streams with the same key. |
 | JS entry point | Replaces `@hotwired/turbo-rails` with `@hotwired/turbo` + `@anycable/web` + `@anycable/turbo-stream`. Installs the packages. | Check that the packages are in `package.json` or `config/importmap.rb`. |
-| `bin/anycable-go`, `Procfile.dev`, `bin/dev` | Local server binary (downloaded to `bin/dist/`) and a `ws:` process. | See the warning below. |
-
-Known generator issues (anycable-rails 1.6.x):
-
-- A new `Procfile.dev` has an `anycable: bundle exec anycable` line in `none` mode too. That is the gRPC server. Remove the line if the RPC mode is not `grpc`.
-- The generator does not detect `package-lock.json`. With npm, run `npm install @anycable/web @anycable/turbo-stream` yourself.
-- `--skip-procfile` has no effect.
+| `config/importmap.rb` | Pins `@hotwired/turbo`, `@anycable/web`, `@anycable/turbo-stream`. Removes the `@hotwired/turbo-rails` pin. | Links with `data-turbo-method` need `status: :see_other` redirects (`hotwire.md` §3). |
+| `bin/anycable-go` | Local server binary (downloaded to `bin/dist/`). | Commit the script. `bin/dist/` goes to `.gitignore`. |
+| `Procfile.dev`, `bin/dev` (`--development=bin`) | A `ws:` process, and `anycable:` (gRPC only). A `bin/dev` that only runs `rails server` becomes a foreman/overmind script. | `bin/dev` starts all processes. |
+| `config/puma.rb` (`--development=puma`) | `plugin :anycable if ENV["ANYCABLE_IN_PUMA"]`, before `plugin :solid_queue`. | §8. |
+| Nothing (`--development=docker`) | Prints a Docker Compose snippet only. | Add the services to the Compose file yourself (§8). |
 
 The generator also runs RuboCop compatibility checks if RuboCop is in the bundle. Fix every `AnyCable/*` offense (see <https://docs.anycable.io/rails/compatibility>).
 
@@ -178,7 +178,7 @@ Set these in `config/anycable.yml`, Rails credentials (`anycable:` key), or `ANY
 | `secret` | `ANYCABLE_SECRET` | Shared secret for JWT, signed streams, broadcasts and HTTP RPC. Must match the server. |
 | `websocket_url` | `ANYCABLE_WEBSOCKET_URL` | Public WebSocket URL. Sets `config.action_cable.url`. |
 | `broadcast_adapter` | `ANYCABLE_BROADCAST_ADAPTER` | `http`, `redisx`, `nats`, `redis`. |
-| `http_broadcast_url` | `ANYCABLE_HTTP_BROADCAST_URL` | Where to send HTTP broadcasts. Set it explicitly outside development. |
+| `http_broadcast_url` | `ANYCABLE_HTTP_BROADCAST_URL` | Where to send HTTP broadcasts. Default: `http://localhost:8080/_broadcast` with a secret, port 8090 without. Set it when the server is on another host or port. |
 | `http_rpc_mount_path` | `ANYCABLE_HTTP_RPC_MOUNT_PATH` | HTTP RPC endpoint, usually `/_anycable`. |
 | `jwt_ttl` | `ANYCABLE_JWT_TTL` | Token lifetime in seconds. Default `3600`. |
 | `batch_broadcasts` | `ANYCABLE_BATCH_BROADCASTS` | Send all broadcasts of one request or job in one batch. |
@@ -189,20 +189,101 @@ Source: `lib/anycable/rails/config.rb`. Full list: <https://docs.anycable.io/rub
 
 ## 8. Local development
 
-- `bin/dev` runs `Procfile.dev`: `web` (Rails), `ws` (`bin/anycable-go --port 8080`), and `anycable` (gRPC only).
-- `bin/anycable-go` downloads the server binary into `bin/dist/`. Pin the version with `bin/rails g anycable:bin --version=1.6.x`.
-- Other ways to get the server: `brew install anycable-go`, or `npm install --save-dev @anycable/anycable-go` and then `npx anycable-go`.
-- To switch back to Action Cable quickly, make the adapter configurable:
+Ask the user how to run the AnyCable server in development. Recommend the option from this table:
 
-  ```yaml
-  # config/cable.yml
-  development:
-    adapter: <%= ENV.fetch("ACTION_CABLE_ADAPTER", "any_cable") %>
-  ```
+| The app has | Recommend | Generator flag |
+|---|---|---|
+| `Procfile.dev` (and `bin/dev` with foreman or overmind) | A `ws` process in `Procfile.dev` | `--development=bin` |
+| No `Procfile.dev` (`bin/dev` runs `rails server`) | The Puma plugin. Do not add a `Procfile.dev` only for AnyCable. | `--development=puma` |
+| Development in Docker Compose | A `ws` service with the `anycable/anycable-go` image | `--development=docker` |
+| gRPC RPC | `Procfile.dev`. The Puma plugin does not run the gRPC server. | `--development=bin` |
+
+Rules:
+
+- Do not suggest AnyCable Thruster for development. If the app already uses it in development, keep it. Reasons: Puma runs as a child process of `thrust`, so the debugger (`debugger`, `binding.irb`) is difficult to use, and Thruster is a production proxy. System tests with `capybara-thruster` are a different case (`testing.md`).
+- Run the local server with `bin/anycable-go` (from `bin/rails g anycable:bin`). Do not use `brew` or `npx`.
+- A local setup and a Docker setup can be different. Do not change one to match the other.
+
+`bin/anycable-go` downloads the server binary into `bin/dist/`. To change the version, run `bin/rails g anycable:bin --version=1.6` again.
+
+### Procfile.dev
+
+`bin/dev` runs `Procfile.dev`: `web` (Rails), `ws` (`bin/anycable-go --port 8080`), and `anycable` (gRPC only).
+
+### Puma plugin
+
+The plugin comes with the gem. It runs `bin/anycable-go` together with `bin/rails server`. Source: `lib/puma/plugin/anycable.rb`.
+
+```ruby
+# config/puma.rb
+plugin :anycable if ENV["ANYCABLE_IN_PUMA"]
+
+# Optional settings, after the plugin line
+anycable_log "log/anycable.log"
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `anycable_command` | `"bin/anycable-go"` | The command that starts the server. |
+| `anycable_log` | Puma output | A file for the server output. |
+| `anycable_pidfile` | `"tmp/pids/anycable.pid"` | Keeps the server PID between Puma restarts. |
+
+The plugin runs only when `ANYCABLE_IN_PUMA` is set. Suggest to the user to set it in `bin/dev`, so that production and tests do not start the server:
+
+```ruby
+#!/usr/bin/env ruby
+ENV["ANYCABLE_IN_PUMA"] ||= "1"
+
+exec "./bin/rails", "server", *ARGV
+```
+
+- The server starts after Puma boots and stops when Puma stops.
+- The server stays alive when Puma restarts (`tmp_restart`, `bin/rails restart`).
+- If Puma was killed, the next start stops the old server.
+- Keep `plugin :anycable` before `plugin :solid_queue`. Puma runs the stop hooks in the order of the plugins. If one hook fails, the next hooks do not run.
+
+### Docker Compose
+
+`--development=docker` does not change the Compose file. It only prints a snippet. Add the services and the env vars yourself:
+
+```yaml
+services:
+  rails:
+    # ...
+    environment:
+      ANYCABLE_HTTP_BROADCAST_URL: http://ws:8080/_broadcast
+    depends_on:
+      - ws
+
+  ws:
+    image: anycable/anycable-go:1.6
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./anycable.toml:/etc/anycable/anycable.toml:ro
+    environment:
+      ANYCABLE_HOST: "0.0.0.0"
+      # HTTP RPC only:
+      # ANYCABLE_RPC_HOST: http://rails:3000/_anycable
+```
+
+- The server reads `/etc/anycable/anycable.toml`. Override with env vars only the values that are different in Docker.
+- With a secret, the server accepts broadcasts on its main port (8080).
+- Keep `websocket_url: ws://localhost:8080/cable`. The browser connects from the host.
+
+### Switch back to Action Cable
+
+To switch back to Action Cable quickly, make the adapter configurable:
+
+```yaml
+# config/cable.yml
+development:
+  adapter: <%= ENV.fetch("ACTION_CABLE_ADAPTER", "any_cable") %>
+```
 
 ## 9. Verify the setup
 
-1. Start `bin/dev`. Check the `ws` log for these lines:
+1. Start the app (`bin/dev`, or `bin/rails s` with the Puma plugin). Check the server log (the `ws` process, or the Puma output) for these lines:
    - `Starting AnyCable <version>`;
    - `RPC controller initialized: <host>` (RPC modes) or `no RPC configured` (`none` mode);
    - `Using in-memory broker` (broker preset);

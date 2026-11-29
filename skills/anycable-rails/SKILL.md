@@ -40,6 +40,7 @@ Do this before you change anything:
 Use these defaults unless the app has a reason to do otherwise. Tell the user when you deviate.
 
 - **Use the generator.** Run `bin/rails g anycable:setup`, then tune its output. Do not write the config by hand.
+- **Ask how to run the server in development.** Recommend `Procfile.dev`, the Puma plugin, or a Docker service by the app setup (`references/installation.md` §8).
 - **Avoid RPC when the app allows it.** Use JWT authentication and signed streams. Without RPC, the AnyCable server does not call Rails on connect or subscribe. That is faster and safer under load.
 - **Use the AnyCable JS client** (`@anycable/web`) with the extended protocol `actioncable-v1-ext-json`. It reconnects with backoff, restores sessions, and supports reliable streams and presence.
 - **With Hotwire, use `@anycable/turbo-stream`**, not `@hotwired/turbo-rails`. The `turbo-rails` package creates its own Action Cable consumer.
@@ -68,6 +69,7 @@ Use this list every time you add a live feature:
 - Do not loop over users to broadcast to each user's stream. Broadcast once to a shared stream.
 - Do not import `@hotwired/turbo-rails` and `@anycable/turbo-stream` together.
 - Do not put secrets into code or `anycable.toml` for production. Use env vars or credentials.
+- Do not suggest AnyCable Thruster for development, unless the app already uses it there.
 
 ## 5. Report
 

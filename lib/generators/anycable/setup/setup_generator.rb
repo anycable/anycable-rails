@@ -478,7 +478,7 @@ module AnyCableRailsGenerators
       if file_exists?(file_name)
         update_procfile(file_name)
       else
-        return if options[:skip_procfile_dev]
+        return if options[:skip_procfile]
 
         template file_name
       end

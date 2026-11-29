@@ -39,12 +39,19 @@ AnyCable Thruster is a fork of the Thruster proxy by Basecamp with the AnyCable 
 
 1. Replace the gem: `bundle remove thruster && bundle add anycable-thruster`.
 2. Keep the Dockerfile command: `CMD ["./bin/thrust", "./bin/rails", "server"]`.
-3. Configure the server with `ANYCABLE_*` env vars, or with `ANYCABLE_OPT="--flag=value ..."`.
+3. Configure the server with `ANYCABLE_*` env vars, or with `ANYCABLE_OPT="--flag=value ..."`. Do not use `anycable.toml` in production:
+   - AnyCable Thruster reads `anycable.toml` from the working directory (`/rails` in the image).
+   - The development file has a development secret and `debug = true`.
+   - Add `/anycable.toml` to `.dockerignore`.
 4. Choose the RPC mode:
    - none: `ANYCABLE_NORPC=true`;
-   - HTTP: `ANYCABLE_RPC_HOST=http://localhost:3000/_anycable` (the Rails port inside the container) and `http_rpc_mount_path: /_anycable`;
+   - HTTP: `ANYCABLE_RPC_HOST=http://localhost:3000/_anycable` (the Rails port inside the container) and `http_rpc_mount_path: /_anycable`.
 5. Set `ANYCABLE_WEBSOCKET_URL=wss://app.example.com/cable`.
-6. Set the broadcast port and URL explicitly. For example, `ANYCABLE_HTTP_BROADCAST_PORT=8090` for the server and `ANYCABLE_HTTP_BROADCAST_URL=http://localhost:8090/_broadcast` for Rails.
+6. Broadcasts: the defaults of the server and Rails match. No settings are necessary:
+   - with a secret, the server accepts broadcasts on its main port (8080), and Rails sends them to `http://localhost:8080/_broadcast`;
+   - without a secret, both use port 8090.
+
+   Set `ANYCABLE_HTTP_BROADCAST_URL` only when you change `ANYCABLE_PORT` or `ANYCABLE_HTTP_BROADCAST_PORT`. Use the same port in the URL. Sources: `cli/options.go` (anycable-go), `Config#http_broadcast_url` (the `anycable-core` gem).
 
 Trade-off: every app deploy restarts the WebSocket server. All clients reconnect.
 

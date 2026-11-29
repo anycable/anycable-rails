@@ -41,6 +41,13 @@ Install the packages:
 
 Remove `@hotwired/turbo-rails` from the JS (the Ruby gem `turbo-rails` stays). Pin or install `@hotwired/turbo` instead.
 
+Warning: `@hotwired/turbo-rails` also puts the HTTP method of `data-turbo-method` links into a `_method` form param (`fetch_requests.js`). Without it, Turbo sends a real `DELETE` (or `PATCH`, `PUT`). A `302` redirect after it is followed with the same method, and the request fails. Before the switch:
+
+1. Find the links and forms with `turbo_method` or `data-turbo-method` (for example, sign-out).
+2. Make sure that their actions redirect with `status: :see_other`.
+
+Fix the controllers. Do not copy the `turbo-rails` code into `vendor/` or `app/javascript`.
+
 Create one cable module:
 
 ```js

@@ -144,6 +144,63 @@ Now, run your application via your process manager (or `bin/dev`, if any). You a
 
 \* If you don't have a process manager yet, we recommend using [Overmind][]. [Foreman][] works, too.
 
+#### Using Puma plugin
+
+If your application doesn't use a `Procfile.dev` (e.g., `bin/dev` just runs `bin/rails server`), you can run AnyCable server via the Puma plugin instead. Add the following to your `config/puma.rb`:
+
+```ruby
+# config/puma.rb
+plugin :anycable if ENV["ANYCABLE_IN_PUMA"]
+
+# Optional settings (must go after the `plugin` call)
+# anycable_command "bin/anycable-go"        # the command to run the server
+# anycable_log "log/anycable.log"           # write the server output to a file (default: Puma output)
+# anycable_pidfile "tmp/pids/anycable.pid"  # keep the server PID between Puma restarts
+```
+
+Then, run your Rails server with the `ANYCABLE_IN_PUMA=1` env var (or set it in your `bin/dev`):
+
+```ruby
+#!/usr/bin/env ruby
+# bin/dev
+ENV["ANYCABLE_IN_PUMA"] ||= "1"
+
+exec "./bin/rails", "server", *ARGV
+```
+
+The plugin starts AnyCable server (`bin/anycable-go` by default) after Puma boots and stops it when Puma stops. The server keeps running during Puma restarts (e.g., `bin/rails restart`). The plugin doesn't run the gRPC server, so use a process manager if you use gRPC.
+
+**NOTE:** If you use Solid Queue Puma plugin, put `plugin :anycable` before `plugin :solid_queue`.
+
+The setup generator can configure the plugin for you: `bin/rails g anycable:setup --development=puma`.
+
+#### Using Docker Compose
+
+If you develop in Docker, add AnyCable server as a separate service. Mount the `anycable.toml` file and only override the Docker-specific settings via env vars:
+
+```yaml
+services:
+  rails:
+    # ...
+    environment:
+      ANYCABLE_HTTP_BROADCAST_URL: http://ws:8080/_broadcast
+    depends_on:
+      - ws
+
+  ws:
+    image: anycable/anycable-go:1.6
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./anycable.toml:/etc/anycable/anycable.toml:ro
+    environment:
+      ANYCABLE_HOST: "0.0.0.0"
+      # When using HTTP RPC
+      # ANYCABLE_RPC_HOST: http://rails:3000/_anycable
+```
+
+**NOTE:** When the secret is set, AnyCable server accepts broadcasts on the main port (8080).
+
 **IMPORTANT**: Despite AnyCable providing multiple RPC modes, we recommend having similar development and production setups. Thus, if you use gRPC in production, use it in development, too.
 
 ### Production
@@ -178,10 +235,14 @@ Check out our [deployment guides](../deployment) to learn more about your deploy
 For your convenience, we provide a binstub (`bin/anycable-go`) which automatically downloads an AnyCable server binary (and caches it) and launches it. Run the following command to add it to your project:
 
 ```sh
-$ bundle exec rails g anycable:bin
+$ bundle exec rails g anycable:bin --version=1.6
 
 ...
 ```
+
+We recommend pinning the server version. A partial version (e.g., `1.6`) is resolved to the latest patch release (e.g., `1.6.22`).
+
+**NOTE:** We do not recommend using [AnyCable Thruster](https://github.com/anycable/thruster) in development: it runs Puma as a child process, which makes debugging harder.
 
 You can also install AnyCable server yourself using one of the [multiple ways](../anycable-go/getting_started.md#installation).
 

@@ -26,6 +26,8 @@ Do not add it to the app's Gemfile. It is a standalone tool.
 
 Pass the cookie through `COOKIE` as a raw header. Do not use wsdirector's `cookies:` option for Rails session cookies: it URL-encodes the value again, and Rails cannot read the session.
 
+A JWT expires after `jwt_ttl` (1 hour by default). A check with an old token fails with `Auth Failed` or `Action failed: #receive`. Make a new token for each check.
+
 A token and a cookie are credentials. Do not paste them into files that go to git. Pass them as env vars.
 
 ## 3. Check a signed stream (Turbo Streams, `$pubsub`)
