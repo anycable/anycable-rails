@@ -2,6 +2,8 @@
 
 ## main
 
+## 1.6.4 (2026-12-21)
+
 - Reject strings and symbols that parse as Global IDs when serializing objects,
   so they cannot be restored as records by accident.
 
