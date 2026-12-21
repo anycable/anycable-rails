@@ -2,6 +2,9 @@
 
 ## main
 
+- Reject strings and symbols that parse as Global IDs when serializing objects,
+  so they cannot be restored as records by accident.
+
 ## 1.6.3 (2026-11-29)
 
 - Fix and improve generators. ([@palkan][])

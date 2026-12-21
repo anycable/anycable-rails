@@ -27,5 +27,27 @@ describe AnyCable::Rails::ObjectSerializer do
       user = User.create!(name: "Des")
       expect(described_class.serialize(user)).to eq user.to_gid_param
     end
+
+    specify "rejects strings and symbols that can be parsed as global ids" do
+      user = User.new(id: 123)
+      values = [user.to_gid.to_s, user.to_gid_param, user.to_gid.to_s.to_sym, user.to_gid_param.to_sym]
+
+      values.each do |value|
+        expect { described_class.serialize(value) }
+          .to raise_error(ArgumentError, "Cannot serialize a string that is a Global ID")
+      end
+    end
+
+    specify "rejects global id strings in nested values" do
+      user = User.new(id: 123)
+
+      expect { AnyCable::Serializer.serialize({values: ["ordinary string", user.to_gid_param]}) }
+        .to raise_error(ArgumentError, "Cannot serialize a string that is a Global ID")
+    end
+
+    specify "preserves ordinary strings and symbols" do
+      values = ["hello", "gid://invalid", :hello]
+      expect(AnyCable::Serializer.serialize(values)).to eq values
+    end
   end
 end

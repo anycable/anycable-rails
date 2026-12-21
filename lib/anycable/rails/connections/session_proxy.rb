@@ -67,13 +67,7 @@ module AnyCable
 
         def restore_key!(key)
           return unless socket_session.key?(key)
-          val = socket_session.delete(key)
-          rack_session[key] =
-            if val.is_a?(String)
-              GlobalID::Locator.locate(val) || val
-            else
-              val
-            end
+          rack_session[key] = socket_session.delete(key)
         end
       end
     end

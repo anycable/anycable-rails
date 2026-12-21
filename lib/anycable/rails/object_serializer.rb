@@ -7,6 +7,10 @@ module AnyCable
 
       # Serialize via GlobalID if available
       def serialize(obj)
+        if (obj.is_a?(String) || obj.is_a?(Symbol)) && GlobalID.parse(obj.to_s)
+          raise ArgumentError, "Cannot serialize a string that is a Global ID"
+        end
+
         obj.try(:to_gid_param)
       end
 
