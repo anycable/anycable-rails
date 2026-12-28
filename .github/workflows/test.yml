@@ -28,6 +28,9 @@ jobs:
         gemfile: ["rails8"]
         next: ["0", "1"]
         include:
+          - ruby: "4.1"
+            gemfile: "rails8"
+            next: "1"
           - ruby: "3.2"
             gemfile: "anycablemaster"
             next: "0"
