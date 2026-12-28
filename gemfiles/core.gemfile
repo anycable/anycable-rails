@@ -1,0 +1,18 @@
+source "https://rubygems.org"
+
+gemspec path: "..", name: "anycable-rails-core"
+
+gem "rails", "~> 8.0"
+# Active Support < 8.1 passes the `quirks_mode` option removed in json 3.0
+gem "json", "< 3"
+gem "sqlite3"
+
+gem "ammeter", "~> 1.1"
+gem "puma", ">= 6.0"
+gem "rake", "~> 13.0"
+gem "rspec-rails", ">= 4.0.0"
+gem "rubocop", ">= 1.0"
+gem "toml", "~> 0.3.0"
+gem "warden"
+
+eval_gemfile "./rubocop.gemfile"

@@ -33,6 +33,18 @@ describe "rails integration" do
       expect(response.code).to eq "422"
       expect(response.body).to eq "Empty request body"
     end
+
+    it "connects a user over HTTP RPC" do
+      user = User.create!(name: "john", secret: "123")
+      env = {url: "http://example.io/cable?token=123", headers: {"Cookie" => "username=john"}}
+
+      post "/_anycable/connect", params: {env: env}, as: :json
+
+      expect(response.code).to eq "200"
+      result = AnyCable::ConnectionResponse.decode_json(response.body)
+      expect(result).to be_success
+      expect(JSON.parse(result.identifiers)).to include("current_user" => user.to_gid_param)
+    end
   end
 
   it "assigns connection factory" do
