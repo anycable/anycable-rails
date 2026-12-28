@@ -46,6 +46,8 @@ module Dummy
 
     config.session_store :cookie_store, key: "__anycable_dummy"
 
+    config.active_support.executor_around_test_case = false
+
     config.middleware.use Warden::Manager
 
     AnyCable::Rails::Rack.middleware.use Warden::Manager
