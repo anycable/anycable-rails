@@ -13,7 +13,7 @@ ActionCable::Channel::Base.prepend(Module.new do
   # Unsubscribing relies on the channel state (which is not persistent in AnyCable).
   # Thus, we pretend that the stream is registered to make Action Cable do its unsubscribing job.
   def stop_stream_from(broadcasting)
-    streams[broadcasting] = true if anycabled?
+    streams[broadcasting] = [true] if anycabled?
     super
   end
 
@@ -22,7 +22,7 @@ ActionCable::Channel::Base.prepend(Module.new do
   def stop_all_streams
     if anycabled?
       streams.clear
-      streams[AnyCable::Rails::Server::PubSub::ALL_STREAMS] = true
+      streams[AnyCable::Rails::Server::PubSub::ALL_STREAMS] = [true]
     end
     super
   end
